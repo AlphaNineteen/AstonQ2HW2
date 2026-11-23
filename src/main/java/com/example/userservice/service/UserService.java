@@ -1,14 +1,14 @@
 package com.example.userservice.service;
 
-import com.example.userservice.entity.User;
+import com.example.userservice.dto.UpsertUserRequest;
+import com.example.userservice.dto.UserDto;
 
 import java.util.List;
-import java.util.Optional;
 
 public interface UserService {
-    User create(String name, String email, Integer age);
-    Optional<User> findById(Long id);
-    List<User> findAll();
-    User update(User user);
+    UserDto create(UpsertUserRequest request);
+    UserDto getById(Long id);
+    List<UserDto> getAll();
+    UserDto update(Long id, UpsertUserRequest request);
     void delete(Long id);
 }

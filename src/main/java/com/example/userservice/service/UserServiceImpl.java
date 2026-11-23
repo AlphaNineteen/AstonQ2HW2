@@ -1,72 +1,70 @@
 package com.example.userservice.service;
 
-import com.example.userservice.dao.UserDao;
+import com.example.userservice.dao.UserRepository;
+import com.example.userservice.dto.UpsertUserRequest;
+import com.example.userservice.dto.UserDto;
 import com.example.userservice.entity.User;
-import com.example.userservice.exception.DaoException;
+import com.example.userservice.exception.NotFoundException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
-import java.util.Optional;
-import java.util.regex.Pattern;
 
+@Service
 public class UserServiceImpl implements UserService {
 
-    private static final Pattern EMAIL_PATTERN =
-            Pattern.compile("^[\\w.+-]+@[\\w-]+\\.[\\w.-]+$");
+    private final UserRepository repository;
 
-    private final UserDao userDao;
-
-    public UserServiceImpl(UserDao userDao) {
-        this.userDao = userDao;
+    public UserServiceImpl(UserRepository repository) {
+        this.repository = repository;
     }
 
     @Override
-    public User create(String name, String email, Integer age) {
-        validate(name, email, age);
-        return userDao.create(new User(name, email, age));
-    }
-
-    @Override
-    public Optional<User> findById(Long id) {
-        if (id == null || id <= 0) {
-            throw new DaoException("ID должен быть положительным числом", null);
+    @Transactional
+    public UserDto create(UpsertUserRequest request) {
+        if (repository.existsByEmail(request.email())) {
+            throw new IllegalStateException("Email уже существует: " + request.email());
         }
-        return userDao.findById(id);
+        User saved = repository.save(new User(request.name(), request.email(), request.age()));
+        return toDto(saved);
     }
 
     @Override
-    public List<User> findAll() {
-        return userDao.findAll();
+    @Transactional(readOnly = true)
+    public UserDto getById(Long id) {
+        return repository.findById(id).map(this::toDto)
+                .orElseThrow(() -> new NotFoundException("Пользователь не найден: id=" + id));
     }
 
     @Override
-    public User update(User user) {
-        if (user == null || user.getId() == null) {
-            throw new DaoException("Для обновления нужен пользователь с ID", null);
+    @Transactional(readOnly = true)
+    public List<UserDto> getAll() {
+        return repository.findAll().stream().map(this::toDto).toList();
+    }
+
+    @Override
+    @Transactional
+    public UserDto update(Long id, UpsertUserRequest request) {
+        User user = repository.findById(id)
+                .orElseThrow(() -> new NotFoundException("Пользователь не найден: id=" + id));
+        if (!user.getEmail().equals(request.email()) && repository.existsByEmail(request.email())) {
+            throw new IllegalStateException("Email уже существует: " + request.email());
         }
-        validate(user.getName(), user.getEmail(), user.getAge());
-        return userDao.update(user);
+        user.setName(request.name());
+        user.setEmail(request.email());
+        return toDto(user);
     }
 
     @Override
+    @Transactional
     public void delete(Long id) {
-        if (id == null || id <= 0) {
-            throw new DaoException("ID должен быть положительным числом", null);
+        if (!repository.existsById(id)) {
+            throw new NotFoundException("Пользователь не найден: id=" + id);
         }
-        if (userDao.deleteById(id)) {
-            return;
-        }
-        throw new DaoException("Пользователь id=" + id + " не найден", null);
+        repository.deleteById(id);
     }
 
-    private void validate(String name, String email, Integer age) {
-        if (name == null || name.isBlank()) {
-            throw new DaoException("Имя не может быть пустым", null);
-        }
-        if (email == null || !EMAIL_PATTERN.matcher(email).matches()) {
-            throw new DaoException("Некорректный email: " + email, null);
-        }
-        if (age == null || age < 0 || age > 150) {
-            throw new DaoException("Возраст должен быть от 0 до 150", null);
-        }
+    private UserDto toDto(User user) {
+        return new UserDto(user.getId(), user.getName(), user.getEmail(), user.getAge());
     }
 }
