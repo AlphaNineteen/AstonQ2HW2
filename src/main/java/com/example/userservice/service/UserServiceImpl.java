@@ -7,6 +7,9 @@ import com.example.userservice.entity.User;
 import com.example.userservice.exception.NotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.example.userservice.event.UserEvent;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.kafka.core.KafkaTemplate;
 
 import java.util.List;
 
@@ -14,9 +17,15 @@ import java.util.List;
 public class UserServiceImpl implements UserService {
 
     private final UserRepository repository;
+    private final KafkaTemplate<String, UserEvent> kafkaTemplate;
+    private final String userEventsTopic;
 
-    public UserServiceImpl(UserRepository repository) {
+    public UserServiceImpl(UserRepository repository,
+                           KafkaTemplate<String, UserEvent> kafkaTemplate,
+                           @Value("${app.kafka.topics.user-events}") String userEventsTopic) {
         this.repository = repository;
+        this.kafkaTemplate = kafkaTemplate;
+        this.userEventsTopic = userEventsTopic;
     }
 
     @Override
@@ -26,6 +35,7 @@ public class UserServiceImpl implements UserService {
             throw new IllegalStateException("Email уже существует: " + request.email());
         }
         User saved = repository.save(new User(request.name(), request.email(), request.age()));
+        publish(UserEvent.Operation.CREATED, saved.getEmail());
         return toDto(saved);
     }
 
@@ -61,10 +71,16 @@ public class UserServiceImpl implements UserService {
         if (!repository.existsById(id)) {
             throw new NotFoundException("Пользователь не найден: id=" + id);
         }
+        User existing = repository.findById(id).orElseThrow();
         repository.deleteById(id);
+        publish(UserEvent.Operation.DELETED, existing.getEmail());
     }
 
     private UserDto toDto(User user) {
         return new UserDto(user.getId(), user.getName(), user.getEmail(), user.getAge());
+    }
+
+    private void publish(UserEvent.Operation operation, String email) {
+        kafkaTemplate.send(userEventsTopic, email, new UserEvent(email, operation.name()));
     }
 }
