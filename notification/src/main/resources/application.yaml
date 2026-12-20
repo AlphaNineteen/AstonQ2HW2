@@ -1,9 +1,13 @@
+server:
+  port: 8081
+
 spring:
   application:
     name: notification-service
-
+  config:
+    import: "optional:configserver:http://config-server:8888"
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: kafka:9092
     consumer:
       group-id: notification-group
       auto-offset-reset: earliest
@@ -13,13 +17,14 @@ spring:
         spring.json.use.type.headers: false
         spring.json.trusted.packages: com.example.notificationservice.dto
         spring.json.value.default.type: com.example.notificationservice.dto.UserEvent
-
   mail:
-    host: localhost
+    host: mailpit
     port: 1025
     properties:
       mail.smtp.auth: false
       mail.smtp.starttls.enable: false
 
-server:
-  port: 8081
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka-server:8761/eureka

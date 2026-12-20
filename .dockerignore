@@ -1,0 +1,6 @@
+.idea/
+out/
+.git/
+.gitignore
+*.iml
+**/target/
